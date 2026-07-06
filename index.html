@@ -152,8 +152,8 @@ button:focus-visible, .menu-btn:focus-visible, .sb-row:focus-visible {
 
 /* ---------------------------------------------------------------- battle stage (sprites, no external assets) */
 .battle-stage {
-  flex: 0 0 auto; position: relative; display: flex; align-items: center; justify-content: space-between;
-  min-height: clamp(120px, 22vw, 220px); padding: 8px 6vw;
+  flex: 0 0 auto; position: relative; display: flex; flex-direction: column; gap: 10px;
+  padding: 8px 6vw 12px;
   background: radial-gradient(ellipse at 50% 85%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%);
   border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
   transition: transform 60ms linear;
@@ -162,6 +162,27 @@ button:focus-visible, .menu-btn:focus-visible, .sb-row:focus-visible {
 @keyframes low-hp-pulse {
   0%, 100% { box-shadow: inset 0 0 0 0 color-mix(in srgb, var(--danger) 0%, transparent); }
   50% { box-shadow: inset 0 0 40px 6px color-mix(in srgb, var(--danger) 45%, transparent); }
+}
+/* v6 Direction B (research/05-attention-layout.md): the face-off row keeps
+   the OLD .battle-stage's own layout/min-height verbatim, and is the
+   positioning context for .vfx-layer — so origin-enemy/origin-player percent
+   math (particles, cast VFX, hit-flash) is completely unaffected by the
+   stage growing taller to fit the cast-pane below. The cast-pane is a
+   sibling flex item, not an overlay, so it never clips or gets clipped. */
+.stage-sprites {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  min-height: clamp(120px, 22vw, 220px);
+}
+/* v6 Direction B: the "current action" cluster — enemy HP/telegraph hugging
+   the top, then the Casting banner, then the typed word — framed as one pane
+   pinned directly under the enemy, inside the stage. Co-locates word + enemy
+   + VFX + damage number in a single fixation (the perception fix); reads as
+   a Chrono-Trigger tech-name banner attached to the target. */
+.cast-pane {
+  flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 14px 12px;
 }
 /* UNCHANGED (v5 font pass): this is an emoji SPRITE sized via font-size, not
    legible UI text — scaling it 50% would blow out the battle stage's
@@ -242,7 +263,12 @@ button:focus-visible, .menu-btn:focus-visible, .sb-row:focus-visible {
   animation: dmg-float-up 650ms ease-out forwards; pointer-events: none;
 }
 .dmg-float.origin-player { left: 20%; color: var(--danger); }
-.dmg-float.origin-enemy { left: 74%; color: var(--gold); }
+/* v6 Direction B: nudged DOWN from the sprite's vertical center (38%) toward
+   the bottom of the stage-sprites row, so the number pops ON/just above the
+   cast-pane (right at the word), not mid-sprite. Cast VFX and hit-flash
+   origins are UNCHANGED — they already land on the enemy sprite, which now
+   sits directly above the pane, so they're already co-located. */
+.dmg-float.origin-enemy { left: 74%; top: 64%; color: var(--gold); }
 .dmg-float.crit { font-size: clamp(30px, 5.1vw, 45px); color: var(--gold); }
 @keyframes dmg-float-up { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-46px); opacity: 0; } }
 
@@ -263,6 +289,11 @@ button:focus-visible, .menu-btn:focus-visible, .sb-row:focus-visible {
 
 .row-label { font-size: 17px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink-soft); margin-bottom: 4px; }
 .enemy-row, .player-row { flex: 0 0 auto; }
+/* v6 Direction B: player HP/ATB/ghost-pace + the Tech/combo meter + Cash-Tech
+   collapse into ONE bottom instrument strip (see render.js buildBattleScreen)
+   — the player's own glanceable state, checked between words, kept out of
+   the cast-pane above which carries only per-keystroke enemy-facing detail. */
+.instrument-row { flex: 0 0 auto; display: flex; flex-direction: column; gap: 10px; }
 
 .hp-bar {
   height: 16px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line);
@@ -3963,7 +3994,12 @@ function buildBattleScreen(state) {
   const enemySprite = el("div", { class: "sprite enemy-sprite" }, state.fight.isBoss ? "👹" : "👻");
   const playerSprite = el("div", { class: "sprite player-sprite" }, "🧙");
   const vfxLayer = el("div", { class: "vfx-layer" });
-  const stage = el("div", { class: "battle-stage" }, [playerSprite, vfxLayer, enemySprite]);
+  // v6 Direction B: the face-off (both sprites + the VFX layer) is its own
+  // row inside the stage, sized exactly as the whole stage used to be. VFX
+  // origin percentages (origin-enemy/origin-player, spawnCastVfx/spawnParticles/
+  // spawnDamageNumber) are all positioned relative to THIS row, unchanged from
+  // before — growing the stage to fit the cast-pane below never shifts them.
+  const stageSprites = el("div", { class: "stage-sprites" }, [playerSprite, vfxLayer, enemySprite]);
 
   const enemyRow = el("div", { class: "enemy-row" }, [
     el("div", { class: "row-label" }, "Enemy"),
@@ -3991,6 +4027,11 @@ function buildBattleScreen(state) {
     el("div", { class: "combo-meter" }, [el("div", { class: "combo-fill" })]),
     cashBtn,
   ]);
+  // v6 Direction B: the player's OWN HP/ATB/ghost-pace + the Tech/combo meter
+  // + Cash-Tech collapse into ONE bottom instrument strip — glanceable state
+  // checked BETWEEN words, deliberately kept out of the cast-pane above
+  // (which carries only per-keystroke, enemy-facing detail).
+  const instrumentRow = el("div", { class: "instrument-row" }, [playerRow, comboRow]);
 
   const castLabel = el("div", { class: "cast-label" });
   // v5: the clock waits for the first keystroke (Fight is created with
@@ -3999,6 +4040,18 @@ function buildBattleScreen(state) {
   // this note is the only thing that changes until the player types.
   const readyNote = el("div", { class: "battle-ready-note" }, "Ready — type to begin");
   const wordDisplay = el("div", { class: "word-display" });
+  // v6 Direction B (research/05-attention-layout.md): cast-label + word-
+  // display move into a framed cast-pane pinned under the enemy, INSIDE the
+  // stage, with the enemy's own HP/telegraph bars hugging its top — "what I'm
+  // doing to this enemy" (enemy HP, telegraph, the word, the damage number)
+  // is now one fixation instead of scattered across the column. Pure DOM
+  // reparent: state.nodes.wordDisplay/castLabel below still point at these
+  // exact elements, so every existing keystroke/cast render call keeps
+  // working untouched — only their CSS-visible position moves.
+  const castPane = el("div", { class: "cast-pane" }, [enemyRow, readyNote, castLabel, wordDisplay]);
+
+  const stage = el("div", { class: "battle-stage" }, [stageSprites, castPane]);
+
   const lookahead = el("div", { class: "lookahead" });
   const lessonStrip = buildLessonStrip(state.lesson, profile);
   const keyboardWrap = el("div", { class: "onboarding-kb battle-kb" });
@@ -4013,7 +4066,7 @@ function buildBattleScreen(state) {
   catcher.addEventListener("blur", () => { if (!state.over && !state.paused) setTimeout(() => catcher.focus(), 30); });
 
   const main = el("main", { class: "screen-scroll battle-main", onclick: () => catcher.focus() }, [
-    lessonStrip, stage, enemyRow, playerRow, comboRow, readyNote, castLabel, wordDisplay, lookahead, keyboardWrap,
+    lessonStrip, stage, instrumentRow, lookahead, keyboardWrap,
     el("p", { class: "tap-hint" }, "Tap here, then type on your keyboard."),
   ]);
 
